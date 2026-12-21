@@ -62,8 +62,33 @@ end
 shared({ "ctrl+space", "\\" }, "pane.split", { direction = "right" })
 shared({ "ctrl+space", "-" },  "pane.split", { direction = "down" })
 
--- Close pane
-shared({ "ctrl+space", "x" }, "pane.close")
+-- Close pane; if it's the last pane in the tab, close the tab instead
+rex.action{
+  name  = "close_pane_or_tab",
+  title = "Close Pane or Tab",
+  description = "Close the focused pane, or its whole tab if it's the only pane.",
+  run = function(ctx)
+    local sid = ctx.session_id or rex.session_id
+    if ctx.block_id ~= nil and sid ~= nil then
+      local r = rex.call("session.list_blocks", { session_id = sid })
+      local window, count = nil, 0
+      for _, b in ipairs((r and r.blocks) or {}) do
+        if b.block_id == ctx.block_id then window = b.window_id end
+      end
+      for _, b in ipairs((r and r.blocks) or {}) do
+        if window ~= nil and b.window_id == window and b.placement == "placed" then
+          count = count + 1
+        end
+      end
+      if window ~= nil and count <= 1 then
+        rex.client.queue("client.tab.close")
+        return
+      end
+    end
+    rex.client.queue("pane.close")
+  end,
+}
+shared({ "ctrl+space", "x" }, "close_pane_or_tab")
 
 -- Switch panes
 shared({ "ctrl+alt+h" }, "pane.focus", { direction = "left" })
